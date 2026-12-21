@@ -207,20 +207,27 @@
     };
 
     while (queue.length) {
-      // _med/_big photos wait for the start of the next row
-      if (waiting.length && row.length === 0) {
+      // _med/_big photos are placed where they come in the order: the few photos already in the
+      // unfinished row go first in the stack beside it, then the ones after it. If that doesn't
+      // fit, the photo waits for the start of the next row.
+      if (waiting.length && (row.length === 0 || (!narrow && row.length <= 6 && !waiting[0].tried))) {
         const pending = waiting.shift();
         if (narrow) {                              // phones: _med/_big get a full-width row
           row.push(pending);
           flushRow(false);
           continue;
         }
-        const rest = queue.filter(p => !p.size);
-        const b = (pending.size === "big" && bestBlock(pending, rest, W, base, 3))
-               || bestBlock(pending, rest, W, base, 2);
-        if (b) {
+        const rest = row.concat(queue.filter(p => !p.size));
+        let b = (pending.size === "big" && bestBlock(pending, rest, W, base, 3))
+             || bestBlock(pending, rest, W, base, 2);
+        if (b && row.length && !row.every(p => b.groups.some(g => g.includes(p)))) b = null;
+        if (!b && row.length) {                    // try again once this row is finished
+          pending.tried = true;
+          waiting.unshift(pending);
+        } else if (b) {
           const used = new Set(b.groups.flat());
           queue = queue.filter(p => !used.has(p));
+          row = [];
           const blk = document.createElement("div");
           blk.className = "block";
           const big = fig(pending, ar(pending) * b.H, b.H);
