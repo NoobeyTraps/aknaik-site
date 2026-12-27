@@ -13,6 +13,8 @@
     line-height: 1;
     white-space: pre;
     pointer-events: none;
+    -webkit-text-size-adjust: 100%;   /* stop phones from enlarging the tiny characters */
+    text-size-adjust: 100%;
     /* ink darkens toward the bottom of the window */
     color: transparent;
     background: linear-gradient(to top, #7E7360 0, #978C77 5vw, #B4AA94 11vw, #CFC6B2 17vw, #E2DBCB 24vw) bottom / 100% 100% no-repeat;
@@ -30,6 +32,10 @@
   #scene .v { color: #9E8BB5; }   /* distant ranges, aurora */
   #scene .d { color: #7A6596; }   /* their darker faces */
 
+/* Phones: the script sets the character size to fit the screen. The strip is taller here, so the
+   ink gradient is measured against the strip's own height instead of the window width. */
 @media (max-width: 722px) {
-  #scene { display: none; }
+  #scene {
+    background-image: linear-gradient(to top, #7E7360 0, #978C77 22%, #B4AA94 48%, #CFC6B2 75%, #E2DBCB 100%);
+  }
 }

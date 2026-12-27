@@ -1242,14 +1242,30 @@ return auroraFjord;
 (() => {
   const host = document.getElementById("scene");
   if (!host) return;
-  if (matchMedia("(max-width: 722px)").matches) return;   // hidden on phones; don't run there
 
   const SCENE_LIST = ["lake", "fjord"];   // one is picked at random per visit
   const RAMP = " .:-=+*#%";              // the same characters as the old hills, light to heavy
-  const COLS = 300;                       // characters across
-  const SQUASH = 0.4;                     // flatten the picture to 40% height so it stays a low strip
   const SPEED = 0.45;                     // scene time per real second (under half speed)
-  const FPS = 10;
+
+  // Size settings. Desktop: 300 characters across, flattened to a low strip, 10 frames a second.
+  // Phones (narrow screens): fewer, larger characters so the shapes still read, the scene at its
+  // natural proportions so the strip is tall enough to see, and 7 frames a second to save battery.
+  // Recomputed when the window is resized or the phone is turned.
+  const PHONE = matchMedia("(max-width: 722px)");
+  const SHORT = matchMedia("(max-width: 722px), (max-height: 520px)");   // phones upright or sideways
+  let COLS = 300, SQUASH = 0.4, FPS = 10;
+  function configure() {
+    if (PHONE.matches) {
+      COLS = Math.max(120, Math.round(innerWidth / 2.4));   // about 4 px a character
+      SQUASH = 1;
+      FPS = 7;
+      host.style.fontSize = (innerWidth / (COLS * 0.6)).toFixed(2) + "px";   // fill the width exactly
+    } else {
+      COLS = 300; SQUASH = SHORT.matches ? 0.26 : 0.4; FPS = SHORT.matches ? 7 : 10;   // phones sideways: flatter, so it stays clear of the text
+      host.style.fontSize = "";              // back to the stylesheet's size
+    }
+  }
+  configure();
   const CLS = ["", "g", "l", "v", "d"];   // colour classes: none, glow, light, violet, deep violet
 
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => v / 16 - 0.47);
@@ -1438,18 +1454,38 @@ return auroraFjord;
   }
   const frame = pick === "lake" ? lakeFrame : fjordFrame;
   const T0 = 8;                                   // start a few seconds in, so the scene is already alive
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { frame(T0); return; }
+  let lastT = T0;
+  const show = t => { lastT = t; frame(t); };
+  // redraw at the new size when the window is resized or the phone is turned
+  let resizeTimer = 0;
+  addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { configure(); show(lastT); }, 150);
+  });
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { show(T0); return; }
 
   let start = null, last = 0, running = false, before = 0;
   function loop(now) {
     if (!running) return;
     if (start === null) start = now;
-    if (now - last >= 1000 / FPS) { last = now; frame(T0 + before + (now - start) / 1000 * SPEED); }
+    if (now - last >= 1000 / FPS) { last = now; show(T0 + before + (now - start) / 1000 * SPEED); }
     requestAnimationFrame(loop);
   }
   function play() { if (!running) { running = true; start = null; requestAnimationFrame(loop); } }
   function pause() { if (running && start !== null) before += (performance.now() - start) / 1000 * SPEED; running = false; }
-  document.addEventListener("visibilitychange", () => (document.hidden ? pause() : play()));
-  frame(T0);
-  play();
+  // On phones the scene fades out as you scroll down the page and comes back at the top,
+  // so it's there when you arrive and out of the way while you read. Hidden means paused.
+  let faded = false;
+  function onScroll() {
+    const o = SHORT.matches ? Math.max(0, Math.min(1, 1 - (scrollY - 24) / (innerHeight * 0.35))) : 1;
+    host.style.opacity = o < 1 ? o.toFixed(3) : "";
+    const nowFaded = o === 0;
+    if (nowFaded !== faded) { faded = nowFaded; faded ? pause() : (!document.hidden && play()); }
+  }
+  addEventListener("scroll", onScroll, { passive: true });   // cheap: a little arithmetic and one style
+  addEventListener("resize", onScroll);
+  document.addEventListener("visibilitychange", () => (document.hidden || faded ? pause() : play()));
+  show(T0);
+  onScroll();
+  if (!faded) play();
 })();
